@@ -10,7 +10,7 @@ only moves when somebody sends it to an address they print.
 
 ```bash
 npm install
-node examples/01-deposit-address.ts wax yourproject user-42
+node examples/01-deposit-address.ts wax yourproject bsc user-42
 ```
 
 Node 22.18 or later runs the `.ts` files as they are. `npm run typecheck` checks them.
@@ -19,7 +19,7 @@ Node 22.18 or later runs the `.ts` files as they are. `npm run typecheck` checks
 
 | Script | What it does |
 | --- | --- |
-| [`01-deposit-address.ts`](examples/01-deposit-address.ts) | A deposit address for one of your users: whatever they send, on any listed network and straight from an exchange too, is paid out to your account with your memo |
+| [`01-deposit-address.ts`](examples/01-deposit-address.ts) | A deposit address for one of your users on the network they send from: whatever they send there, straight from an exchange too, is paid out to your account with your memo |
 | [`02-follow-address.ts`](examples/02-follow-address.ts) | Follow a deposit address live: the money at the address, then the crossing to the payout (server-sent events) |
 | [`03-create-account.ts`](examples/03-create-account.ts) | Sign up a user with no wallet: an address whose first deposit creates `<nick>.ac` on Telos with keys made locally |
 | [`04-account-status.ts`](examples/04-account-status.ts) | Where a sign-up address stands: account created, money waiting, the name taken |

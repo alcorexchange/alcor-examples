@@ -43,30 +43,35 @@ export interface DepositToken {
   least?: string;
 }
 
+/**
+ * A deposit address, asked for on one network (`on`): the answer carries that
+ * network's address only, and the bridge watches it there only. The same
+ * destination on another network is the same request with another `on`.
+ */
 export interface DepositAddress {
-  /** The address on Ethereum, BNB Smart Chain and Polygon: one address on all three. */
-  address: string;
+  /** The registration: ask its status, stream and estimate by it (or by `deposit.address`). */
+  id: string;
   destination: { chain: string; to: string };
   memo?: string;
   account?: string;
-  buys?: string;
-  chains: { id: string; name: string; chainId: number; tokens: DepositToken[] }[];
-  ton?: { address: string; rawAddress: string; tokens: DepositToken[] };
-  near?: { address: string; ready: boolean; tokens: DepositToken[] };
-  sui?: { address: string; tokens: DepositToken[] };
-  solana?: { address: string; tokens: DepositToken[] };
+  buys?: { symbol: string; precision: number };
+  deposit: {
+    /** The network, by its id in `/v1/fees`. */
+    id: string;
+    name: string;
+    chainId: number;
+    /** The address to show: on that network only. */
+    address: string;
+    /** On TON: the raw `0:…` form, as the bridge's transfers spell it. */
+    rawAddress?: string;
+    /** On NEAR: whether the address is opened yet. Show it only once it is. */
+    ready?: boolean;
+    tokens: DepositToken[];
+  };
 }
 
-/** Every network a deposit address works on, with its own address there. */
-export function networksOf(a: DepositAddress): { network: string; address: string; tokens: DepositToken[] }[] {
-  return [
-    ...a.chains.map((c) => ({ network: c.name, address: a.address, tokens: c.tokens })),
-    ...(a.ton ? [{ network: 'TON', address: a.ton.address, tokens: a.ton.tokens }] : []),
-    ...(a.near?.ready ? [{ network: 'NEAR', address: a.near.address, tokens: a.near.tokens }] : []),
-    ...(a.sui ? [{ network: 'Sui', address: a.sui.address, tokens: a.sui.tokens }] : []),
-    ...(a.solana ? [{ network: 'Solana', address: a.solana.address, tokens: a.solana.tokens }] : []),
-  ];
-}
+/** The network ids `on` takes, as of 2026-11-28 — `/v1/fees` lists them live. NEAR addresses are handed out on alcor.exchange only. */
+export const NETWORKS = ['mainnet', 'bsc', 'polygon', 'ton', 'sui', 'solana'] as const;
 
 /** A raw amount as a decimal string: `5050505` with 6 decimals is `5.050505`. */
 export function units(raw: string, decimals: number): string {
@@ -76,17 +81,16 @@ export function units(raw: string, decimals: number): string {
   return fraction ? `${whole}.${fraction}` : whole;
 }
 
-/** Print a deposit address the way a user should see it: networks, tokens, minimums, and the warning. */
+/** Print a deposit address the way a user should see it: its network, tokens, minimums, and the warning. */
 export function printAddress(a: DepositAddress): void {
-  for (const n of networksOf(a)) {
-    console.log(`\n${n.network}: ${n.address}`);
-    for (const t of n.tokens) {
-      const least = units(t.least ?? t.min, t.decimals);
-      const max = t.max === null ? 'no limit' : `max ${units(t.max, t.decimals)}`;
-      console.log(`  ${t.symbol.padEnd(5)} from ${least} (${max})`);
-    }
+  const d = a.deposit;
+  console.log(`\n${d.name}: ${d.address}`);
+  for (const t of d.tokens) {
+    const least = units(t.least ?? t.min, t.decimals);
+    const max = t.max === null ? 'no limit' : `max ${units(t.max, t.decimals)}`;
+    console.log(`  ${t.symbol.padEnd(5)} from ${least} (${max})`);
   }
-  console.log('\nOnly the networks above. Sending on any other network (Arbitrum, Base, Tron…) may lose the money.');
+  console.log(`\nOn ${d.name} only. Sending on any other network may lose the money.`);
 }
 
 export type StreamHandlers = Record<string, (data: any) => void>;
