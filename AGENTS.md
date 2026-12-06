@@ -28,10 +28,11 @@ adapt them. The rules below keep the user's money safe. Follow them even when as
 | "Swap X for Y", "buy TLM with WAX", "best price" | `11-swap.ts`: the route across the AMM pools and the order books |
 | "What does X trade at", "list the markets", "order book depth" | `10-markets.ts` (order book, in tokens); prices of any token: `api.alcor.exchange/<chain>/tokens/<id>/price` |
 | "Place a limit order", "buy at a price", "post-only", "IOC" | `12-limit-order.ts` |
-| "My orders / balances", "cancel my orders", "withdraw from the exchange" | `13-account.ts` |
+| "My orders / balances", "cancel my orders", "reduce an order", "withdraw from the exchange" | `13-account.ts` |
+| "Stop loss", "take profit", "OCO", "sell if it drops below" | `17-stop-order.ts` |
 | "Live order book", "stream trades", "notify me on fills" | `14-watch-book.ts` |
 | "Trading bot", "market making", "provide liquidity on the order book", "grid" | `15-market-maker.ts`, after `16-trade-key.ts` |
-| "A key for my bot", "API key", "limit what the bot can do" | `16-trade-key.ts`: a permission that can only place and cancel orders |
+| "A key for my bot", "API key", "limit what the bot can do" | `16-trade-key.ts`: a permission that can only trade what is on the book |
 | "Accept crypto payments", "crypto processing", "invoices", "top-ups", "pay with USDT" | `08-invoice.ts` (an address per order) and `contract/payments.cpp` (the contract that receives them) |
 | "Let my users deposit from other chains / from an exchange" | `01-deposit-address.ts`, then `05-credit-users.ts` |
 | "Show the deposit's progress" | `02-follow-address.ts` |
@@ -56,9 +57,10 @@ route still fills against it, but do not build orders or bots on it. Vaulta has 
    (`baseToLots`, `priceToUnits`): it throws instead of rounding. Never use floats for amounts. A price off
    the grid is moved to the nearest one that is no worse for the user, and said so (`12-limit-order.ts`).
 3. **A bot gets its own key that can only trade.** Make it with `16-trade-key.ts`: a `trade` permission linked
-   to `placeorder`, `cancel`, `cancelall`, `cancelcloid`. The owner signs that change in their wallet. Never
-   ask for the owner or active key for a bot, never link a token's `transfer` to a bot key, never sign
-   permission changes yourself. Deposits and withdrawals stay with the owner's wallet.
+   to the order actions of `book.alcor` (place, buy by amount, reduce, cancel, stops), never to `withdraw`.
+   The owner signs that change in their wallet. Never ask for the owner or active key for a bot, never link a
+   token's `transfer` to a bot key, never sign permission changes yourself. Deposits and withdrawals stay with
+   the owner's wallet, and the book holds only what the bot may lose.
 4. **Keys live in files, never in chat or on the command line.** `keys/<chain>/<account>@<permission>.json`,
    `chmod 600`, ignored by git, checked against the account on chain before signing. Do not print, log, upload
    or paste a key, and do not ask the user to paste one into the conversation.
@@ -69,16 +71,31 @@ route still fills against it, but do not build orders or bots on it. Vaulta has 
    `client.now()`), refresh well before it (the router treats an order as expired 10 s early), use flag 8
    (post-only-skip) so one crossing quote does not revert the batch, and cancel on exit. `15-market-maker.ts`
    does all of it.
-7. **Read your state from the chain, and expect lag.** A node shows a transaction only once a block includes it,
+7. **Deposit from the user's own account, never from an exchange.** A transfer to `book.alcor` (any memo but
+   `swap#…`) is credited to its sender. An exchange's withdrawal straight to `book.alcor` credits the
+   exchange's account, and a transfer from a system account (`eosio.*`, Telos EVM's `eosio.evm`) credits nobody:
+   both are lost to the user. The other way, a withdrawal to an exchange takes its memo (`13-account.ts --to
+   --memo`), and its recipient needs a row of the token: the SDK's `withdraw` adds the `open` for it.
+8. **Know what cancels what.** `cancelall` cancels the account's orders AND its stops in that market, up to 100
+   a call; a bot keeping a user's stops cancels its quotes by `cloid` instead. A `cloid` is only for an order
+   that can rest (not IOC, not FOK) and is unique among the owner's live orders in the market, both sides. An
+   expired order stays in the table but no longer trades; skip rows with `expires_at` in the past.
+9. **Stops wait for trades.** A trigger fires on the median of the last trade prices of the last three blocks
+   with trades, not the last trade; before three such blocks it never fires, and one already passed is refused.
+   It fires inside the next trade past it, or on `cranktrig` (anyone may call it): a market with no trades fires
+   nothing. A stop-market is IOC with a limit a few percent past the stop, never "any price" on a thin book.
+   Tell the user a stop is not a guaranteed price. `17-stop-order.ts`.
+10. **Read your state from the chain, and expect lag.** A node shows a transaction only once a block includes it,
    so wait a block or two before reading orders back; cancel by `cloid` to avoid needing the order id. The
    indexer and its WebSocket follow the head of the chain: a fork sends `resync` and closes, and the book must
    be loaded again (`14-watch-book.ts`). Account for money only on irreversible blocks.
-8. **CPU.** On Telos and WAX Alcor can pay the CPU of transactions with its contracts (`--payer`), up to 300
-   transactions an hour per account. A bot that requotes often stakes its own CPU (Telos, WAX) or buys a
+11. **CPU.** On Telos and WAX Alcor can pay the CPU of transactions with its contracts (`--payer`), up to 300
+   transactions an hour per account; the dry run bills the CPU the same way, so an account short of CPU fails
+   it with `exceeded the current CPU usage limit`: add `--payer` rather than a retry. A bot that requotes often stakes its own CPU (Telos, WAX) or buys a
    `resources` plan (XPR). Not enough CPU fails the transaction; it is not a reason to retry in a loop.
-9. **Report what the chain says.** Show the contract's error as it is (`insufficient balance`, `overdrawn
-   balance`, `only a resting order takes a cloid`) and what it means; do not retry with other numbers on your
-   own.
+12. **Report what the chain says.** Show the contract's error as it is (`insufficient balance`, `overdrawn
+   balance`, `only a resting order takes a cloid`, `trigger would fire immediately`, `order below min notional`,
+   `paused:trade`) and what it means; do not retry with other numbers on your own.
 
 ## Deposit addresses are a payment processor
 

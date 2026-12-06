@@ -10,7 +10,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { PrivateKey, PublicKey, Serializer } from '@wharfkit/antelope';
 import {
-  AbiCache, OrderbookActions, OrderbookClient, Rpc, EventType, CancelReason, Side,
+  AbiCache, OrderbookActions, OrderbookClient, Rpc, EventType, CancelReason, OrderFlag, Side,
   buildTransaction, packTransaction, flattenTraces, eventsFromTraces, decodeReturn, parseUnits,
   lotsToBase, unitsToPrice, priceDecimals, toMarketRow,
   type ActionJson, type Market, type MarketUnits, type OrderbookEvent,
@@ -127,6 +127,10 @@ export function describeEvent(e: OrderbookEvent, m?: Market): string {
     case EventType.ORDER_CANCEL: return `order ${e.id} cancelled (${Object.keys(CancelReason).find((k) => CancelReason[k as keyof typeof CancelReason] === e.reason)?.toLowerCase()})`;
     case EventType.ORDER_TRUNCATED: return `order ${e.id} stopped by the work budget: the rest came back`;
     case EventType.ORDER_REDUCED: return `order ${e.id} reduced to ${lots(e.qty_rem)}`;
+    case EventType.TRIGGER_OPEN: return `trigger ${e.id} set: ${side} ${lots(e.qty)} when the price reaches ${price(e.price)}, limit ${price(e.limit_price)}${e.flags & OrderFlag.IOC ? ' IOC' : ''}${e.sibling ? `, OCO with ${e.sibling}` : ''}`;
+    case EventType.TRIGGER_CANCEL: return `trigger ${e.id} cancelled (${Object.keys(CancelReason).find((k) => CancelReason[k as keyof typeof CancelReason] === e.reason)?.toLowerCase()})`;
+    case EventType.TRIGGER_FIRED: return `trigger ${e.id} fired: ${side} ${lots(e.qty)} at up to ${price(e.limit_price)}`;
+    case EventType.TRIGGER_REQUEUED: return `trigger ${e.id} back in the queue, armed, with ${lots(e.qty_rem)} left`;
     case EventType.DEPOSIT: return `deposit by ${e.owner}`;
     case EventType.WITHDRAW: return `withdrawal by ${e.owner}`;
     case EventType.SWAP: return `swap by ${e.owner}`;
@@ -149,13 +153,26 @@ export interface DryRun {
  * Execute `actions` on a node without committing them: no key, no signature,
  * nothing sent. The node checks everything a block would, except signatures.
  */
-export async function dryRun(chain: Chain, actions: ActionJson[]): Promise<DryRun> {
+/** The actions with Alcor's CPU payer's `noop` first, when asked: the chain then bills the CPU to the payer. */
+function withPayer(chain: Chain, actions: ActionJson[], payer: boolean): ActionJson[] {
+  if (!payer) return actions;
+  if (!chain.payer) throw new Error(`There is no CPU payer on ${chain.name}`);
+  const { account, permission } = chain.payer;
+  return [{ account, name: 'noop', authorization: [{ actor: account, permission }], data: {} }, ...actions];
+}
+
+/**
+ * Runs the transaction on a node without a key. The CPU is billed as it would be: to the first signer, or, with
+ * `payer`, to Alcor's CPU payer. An account short of CPU fails here as it would on the chain. Results and events
+ * are those of your actions; the payer's noop is left out.
+ */
+export async function dryRun(chain: Chain, actions: ActionJson[], { payer = false } = {}): Promise<DryRun> {
   const { rpc, abis } = bookOf(chain);
-  const { tx } = await buildTransaction(rpc, abis, actions, { nonce: false });
+  const { tx } = await buildTransaction(rpc, abis, withPayer(chain, actions, payer), { nonce: false });
   try {
     const { processed: p } = await rpc.call<{ processed: any }>('/v1/chain/compute_transaction', { transaction: packTransaction(tx) });
     if (p.except) return { ok: false, error: p.except.stack?.[0]?.data?.s ?? p.except.message, results: [], events: [], elapsed: p.elapsed };
-    const top = flattenTraces(p.action_traces).filter((t) => t.creator_action_ordinal === 0);
+    const top = flattenTraces(p.action_traces).filter((t) => t.creator_action_ordinal === 0).slice(payer ? 1 : 0);
     return {
       ok: true,
       results: await Promise.all(top.map((t) => decodeReturn(abis, t))),
@@ -217,9 +234,7 @@ export interface Sent {
  */
 export async function send(chain: Chain, actions: ActionJson[], signer: Signer, { payer = false } = {}): Promise<Sent> {
   const { rpc, abis } = bookOf(chain);
-  if (payer && !chain.payer) throw new Error(`There is no CPU payer on ${chain.name}`);
-  const noop = payer ? [{ account: chain.payer!.account, name: 'noop', authorization: [{ actor: chain.payer!.account, permission: chain.payer!.permission }], data: {} }] : [];
-  const { tx, chainId } = await buildTransaction(rpc, abis, [...noop, ...actions]);
+  const { tx, chainId } = await buildTransaction(rpc, abis, withPayer(chain, actions, payer));
   const signatures = [String(signer.key.signDigest(tx.signingDigest(chainId)))];
   if (payer) signatures.push(await cosign(chain, Serializer.encode({ object: tx }).hexString));
   const res = await rpc.call<{ transaction_id: string; processed: { block_num: number; action_traces: any[] } }>(
@@ -269,15 +284,21 @@ export async function withoutNeedlessOpens(chain: Chain, actions: ActionJson[]):
 export async function dryRunThenSend(
   chain: Chain,
   actions: ActionJson[],
-  opts: { account: string; permission: string; send: boolean; payer: boolean; market?: Market; onDryRun?: (dry: DryRun) => void },
+  opts: {
+    account: string; permission: string; send: boolean; payer: boolean;
+    /** To print amounts and prices in tokens: the market, or every market the events may touch. */
+    market?: Market; markets?: Map<bigint, Market>;
+    onDryRun?: (dry: DryRun) => void;
+  },
 ): Promise<Sent | undefined> {
-  const dry = await dryRun(chain, actions);
+  const dry = await dryRun(chain, actions, { payer: opts.payer });
   if (!dry.ok) {
     console.error(`\nThe chain would refuse it: ${dry.error}`);
     process.exit(1);
   }
   opts.onDryRun?.(dry);
-  for (const e of dry.events) console.log(`  ${describeEvent(e, opts.market)}`);
+  const marketOf = (e: OrderbookEvent) => opts.market ?? opts.markets?.get(e.market_id);
+  for (const e of dry.events) console.log(`  ${describeEvent(e, marketOf(e))}`);
   console.log(`Dry run passed (${dry.elapsed} µs of CPU).`);
   if (!opts.send) {
     console.log('Nothing was sent. Add --send to sign and broadcast it.');
@@ -293,6 +314,6 @@ export async function dryRunThenSend(
     process.exit(1);
   }
   console.log(`\nSent in block ${sent.block}: ${explorerTx(chain, sent.id)}`);
-  for (const e of sent.events) console.log(`  ${describeEvent(e, opts.market)}`);
+  for (const e of sent.events) console.log(`  ${describeEvent(e, marketOf(e))}`);
   return sent;
 }

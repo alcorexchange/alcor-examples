@@ -136,7 +136,7 @@ async function referencePrice(): Promise<string> {
 async function stop() {
   console.log('\nstopping: cancelling the quotes');
   try {
-    // cancelall takes every order of the account in the market, quotes or not. Use cancelcloid [1, 2] to keep your others.
+    // cancelall would take every order AND stop of the account in the market. cancelcloid [1, 2] takes only the quotes.
     await send(chain, [actions.cancelCloid({ owner: account, marketId: m.id, cloids: [CLOID[Side.BUY], CLOID[Side.SELL]], permission })], signer!, { payer });
   } catch (err) {
     console.error(`cancel failed, the quotes expire within ${ttl} s: ${(err as Error).message}`);

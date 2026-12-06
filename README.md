@@ -27,10 +27,11 @@ Node 22.18 or later runs the `.ts` files as they are. `npm run typecheck` checks
 | [`10-markets.ts`](examples/10-markets.ts) | The order book markets on a chain in tokens: best bid and ask, last trade, volume, and the rules every order meets (lot, price step, minimum, fees) |
 | [`11-swap.ts`](examples/11-swap.ts) | Swap at the best price across the AMM pools and the order books: the route, a dry run, `--send` |
 | [`12-limit-order.ts`](examples/12-limit-order.ts) | A limit order on `book.alcor` with every rule checked first: whole lots, the price grid, the minimum, the funds; post-only, IOC, expiry |
-| [`13-account.ts`](examples/13-account.ts) | Balances on the book and open orders; cancel one by its cloid, cancel a market, withdraw to the wallet |
+| [`13-account.ts`](examples/13-account.ts) | Balances on the book, open orders and stops; cancel by cloid or id, reduce an order in place, cancel a stop, cancel a market, withdraw to the wallet or an exchange |
 | [`14-watch-book.ts`](examples/14-watch-book.ts) | A live order book kept locally from a snapshot and the WebSocket, with gaps and forks handled, and an account's fills |
 | [`15-market-maker.ts`](examples/15-market-maker.ts) | A minimal market maker: one transaction per update, post-only-skip, expiring quotes, a requote threshold, cancel on exit |
-| [`16-trade-key.ts`](examples/16-trade-key.ts) | A key for a bot that can only place and cancel orders: a `trade` permission, for the owner to sign in their wallet |
+| [`16-trade-key.ts`](examples/16-trade-key.ts) | A key for a bot that can only trade what is on the book, never withdraw: a `trade` permission, for the owner to sign in their wallet |
+| [`17-stop-order.ts`](examples/17-stop-order.ts) | Stop-market, stop-limit, take-profit and OCO, checked as the contract checks them; when they fire and what can stop them; crank the due ones |
 
 [`src/trade.ts`](src/trade.ts) holds what they share: the networks, the dry run, the key file, sending with
 Alcor's CPU payer, prices on the tick grid. Order book math and actions come from

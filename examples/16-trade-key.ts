@@ -1,8 +1,9 @@
 /**
  * A key for a trading bot that can trade and nothing else: a `trade`
- * permission on the account, linked to book.alcor's placeorder, cancel,
- * cancelall and cancelcloid. Stolen, it can place and cancel orders with the
- * funds already on the book; it cannot deposit, withdraw or transfer a token.
+ * permission on the account, linked to book.alcor's order actions (place,
+ * buy by amount, reduce, cancel, stops and OCO). Stolen, it can place and
+ * cancel orders with the funds already on the book; it cannot deposit,
+ * withdraw or transfer a token.
  *
  * This script makes the key here and writes it to keys/<chain>/<account>@trade.json,
  * readable by you alone (never printed). It does not change the account:
@@ -28,6 +29,7 @@ if (existsSync(file)) {
   process.exit(1);
 }
 
+const TRADE_ACTIONS = ['placeorder', 'buyquote', 'reduceorder', 'cancel', 'cancelcloid', 'cancelall', 'placetrigger', 'placeoco', 'canceltrig', 'cranktrig'];
 const key = PrivateKey.generate('K1');
 const auth = [{ actor: account, permission: 'active' }];
 const actions = [
@@ -35,8 +37,9 @@ const actions = [
     account: 'eosio', name: 'updateauth', authorization: auth,
     data: { account, permission: 'trade', parent: 'active', auth: { threshold: 1, keys: [{ key: String(key.toPublic()), weight: 1 }], accounts: [], waits: [] } },
   },
-  // Only these four actions. Never link a token's `transfer` to a bot key: that is the money itself.
-  ...['placeorder', 'cancel', 'cancelall', 'cancelcloid'].map((type) => ({
+  // Only actions that trade the funds already on the book. Never link `withdraw` or a token's `transfer` to a bot key:
+  // that is the money itself. (A key can still trade badly: keep on the book only what the bot may lose.)
+  ...TRADE_ACTIONS.map((type) => ({
     account: 'eosio', name: 'linkauth', authorization: auth, data: { account, code: BOOK, type, requirement: 'trade' },
   })),
 ];

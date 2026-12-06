@@ -1,7 +1,7 @@
 ---
 name: alcor
 description: Build on Alcor, the DEX on Telos, WAX, XPR Network and Vaulta (EOS) — swaps at the best route, limit orders on the book.alcor order book, trading and market-making bots, market data and live order books, deposit addresses and crypto payments, account creation, Sign-In with Antelope through Alcor Signer, the bridge's light clients. Use when code or questions touch Alcor, alcor.exchange, api.alcor.exchange, book.alcor, swap.alcor, @alcorexchange/orderbook-sdk, or trading on those networks.
-when_to_use: Also for "trading bot on Alcor", "market maker on XPR/WAX/Telos", "swap WAX to TLM in code", "place an order on Alcor", "Alcor API", "accept USDT payments on Antelope".
+when_to_use: Also for "trading bot on Alcor", "market maker on XPR/WAX/Telos", "swap WAX to TLM in code", "place an order on Alcor", "stop loss / take profit / OCO on Alcor", "Alcor API", "accept USDT payments on Antelope".
 ---
 
 # Building on Alcor
