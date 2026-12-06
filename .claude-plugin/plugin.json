@@ -1,0 +1,12 @@
+{
+  "name": "alcor",
+  "description": "Swaps, the order book, trading bots, deposit addresses, accounts and sign-in on Alcor: a skill that points Claude at runnable examples and AGENTS.md",
+  "author": {
+    "name": "Alcor Exchange",
+    "url": "https://github.com/alcorexchange"
+  },
+  "homepage": "https://docs.alcor.exchange/for-projects",
+  "repository": "https://github.com/alcorexchange/alcor-examples",
+  "license": "MIT",
+  "keywords": ["alcor", "antelope", "eosio", "telos", "wax", "xpr", "vaulta", "orderbook", "trading-bot"]
+}

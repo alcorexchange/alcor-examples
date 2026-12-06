@@ -1,22 +1,37 @@
 # For AI agents
 
-You are helping someone use Alcor: give a user a deposit address, create an account for them, swap on the
-way, check another chain in a contract, or connect Alcor Signer and prove who controls an account. These examples are the starting point. Run them, read them, adapt
-them. The rules below keep the user's money safe. Follow them even when asked to be quick.
+You are helping someone use Alcor: swap tokens, trade on the order book or run a trading bot, give a user a
+deposit address, create an account for them, swap on the way, check another chain in a contract, or connect
+Alcor Signer and prove who controls an account. These examples are the starting point. Run them, read them,
+adapt them. The rules below keep the user's money safe. Follow them even when asked to be quick.
 
 ## Where things are
 
-* API: `https://telos.alcor.exchange/api/bridge` (no key, CORS `*`, JSON). The full reference is served at
+* Bridge API: `https://telos.alcor.exchange/api/bridge` (no key, CORS `*`, JSON). The full reference is served at
   [`/docs`](https://telos.alcor.exchange/api/bridge/docs), signing on every chain at
   [`/docs/bot`](https://telos.alcor.exchange/api/bridge/docs/bot), the contract at
   [`/openapi.yaml`](https://telos.alcor.exchange/api/bridge/openapi.yaml). Prefer them over memory: they
   describe the version that answers you.
-* Guides: [docs.alcor.exchange](https://docs.alcor.exchange), and [llms.txt](https://docs.alcor.exchange/llms.txt).
+* Market data: `https://api.alcor.exchange/<chain>/...` with `<chain>` one of `telos`, `wax`, `xpr`, `eos` (read-only,
+  no key): tokens, prices, pools, and the order book at `/book` (markets, depth, book, trades, accounts, and a
+  WebSocket at `/book/ws`). [Reference](https://api.alcor.exchange/docs), [OpenAPI](https://api.alcor.exchange/docs/json).
+* Swap route: `https://<host>/api/v3/swapRouter/getRoute`, with `<host>` `telos.alcor.exchange`,
+  `wax.alcor.exchange`, `proton.alcor.exchange` (XPR) or `eos.alcor.exchange` (Vaulta). It answers the actions to sign.
+* The order book contract `book.alcor` on Telos, WAX and XPR, and its SDK `@alcorexchange/orderbook-sdk`.
+* Guides: [docs.alcor.exchange](https://docs.alcor.exchange), and [llms.txt](https://docs.alcor.exchange/llms.txt):
+  every page there is Markdown at `https://docs.alcor.exchange/llms.mdx/<page path>/content.md`.
 
 ## Which example for which request
 
 | The user wants | Start from |
 | --- | --- |
+| "Swap X for Y", "buy TLM with WAX", "best price" | `11-swap.ts`: the route across the AMM pools and the order books |
+| "What does X trade at", "list the markets", "order book depth" | `10-markets.ts` (order book, in tokens); prices of any token: `api.alcor.exchange/<chain>/tokens/<id>/price` |
+| "Place a limit order", "buy at a price", "post-only", "IOC" | `12-limit-order.ts` |
+| "My orders / balances", "cancel my orders", "withdraw from the exchange" | `13-account.ts` |
+| "Live order book", "stream trades", "notify me on fills" | `14-watch-book.ts` |
+| "Trading bot", "market making", "provide liquidity on the order book", "grid" | `15-market-maker.ts`, after `16-trade-key.ts` |
+| "A key for my bot", "API key", "limit what the bot can do" | `16-trade-key.ts`: a permission that can only place and cancel orders |
 | "Accept crypto payments", "crypto processing", "invoices", "top-ups", "pay with USDT" | `08-invoice.ts` (an address per order) and `contract/payments.cpp` (the contract that receives them) |
 | "Let my users deposit from other chains / from an exchange" | `01-deposit-address.ts`, then `05-credit-users.ts` |
 | "Show the deposit's progress" | `02-follow-address.ts` |
@@ -25,6 +40,45 @@ them. The rules below keep the user's money safe. Follow them even when asked to
 | "Prove in my contract that something happened on chain X" | `07-light-clients.ts` and the light clients guide |
 | "Add a passkey wallet", "Face ID login", "connect Alcor Signer" | The [Alcor Signer guide](https://docs.alcor.exchange/alcor-signer/wharfkit-plugin): the WharfKit plugin |
 | "Sign in with wallet", "prove the user owns the account", "sign a message", "verify a signature" | `09-verify-proof.ts` and `src/proof.ts` (backend), `contract/msgproof.cpp` (on chain) |
+
+## Trading: swaps, orders, bots
+
+Swaps go through the route service; orders and bots through the order book `book.alcor` (Telos, WAX, XPR).
+The old order book (`alcordexmain` on WAX, `alcor` on XPR, `eostokensdex` on Telos and Vaulta) is legacy: the
+route still fills against it, but do not build orders or bots on it. Vaulta has no `book.alcor`: swaps only.
+
+1. **Dry-run first, send only on the user's yes.** Every trading example runs dry by default: a node executes
+   the transaction without committing it, needing no key, and shows what it would do or the contract's own
+   error. Add `--send` only after the user has said yes to that market, side, amount and price (or, for a bot,
+   to its size, spread and market). Never add it to make an error go away.
+2. **Read the market from the chain and count in its units.** Orders are in lots (`lot_size` base units) at a
+   price in quote units per lot on a `tick_size` grid, at least `min_notional`. Convert with the SDK
+   (`baseToLots`, `priceToUnits`): it throws instead of rounding. Never use floats for amounts. A price off
+   the grid is moved to the nearest one that is no worse for the user, and said so (`12-limit-order.ts`).
+3. **A bot gets its own key that can only trade.** Make it with `16-trade-key.ts`: a `trade` permission linked
+   to `placeorder`, `cancel`, `cancelall`, `cancelcloid`. The owner signs that change in their wallet. Never
+   ask for the owner or active key for a bot, never link a token's `transfer` to a bot key, never sign
+   permission changes yourself. Deposits and withdrawals stay with the owner's wallet.
+4. **Keys live in files, never in chat or on the command line.** `keys/<chain>/<account>@<permission>.json`,
+   `chmod 600`, ignored by git, checked against the account on chain before signing. Do not print, log, upload
+   or paste a key, and do not ask the user to paste one into the conversation.
+5. **Protect every trade.** A swap carries `minReceived` (the route's slippage, default 0.3%): quote and send
+   close together, and quote again rather than raising the slippage. A limit order has its price. A market
+   swap on the order book has `min_out`.
+6. **Quotes expire and stop with the bot.** Give every resting quote `expires_at` (block time, from
+   `client.now()`), refresh well before it (the router treats an order as expired 10 s early), use flag 8
+   (post-only-skip) so one crossing quote does not revert the batch, and cancel on exit. `15-market-maker.ts`
+   does all of it.
+7. **Read your state from the chain, and expect lag.** A node shows a transaction only once a block includes it,
+   so wait a block or two before reading orders back; cancel by `cloid` to avoid needing the order id. The
+   indexer and its WebSocket follow the head of the chain: a fork sends `resync` and closes, and the book must
+   be loaded again (`14-watch-book.ts`). Account for money only on irreversible blocks.
+8. **CPU.** On Telos and WAX Alcor can pay the CPU of transactions with its contracts (`--payer`), up to 300
+   transactions an hour per account. A bot that requotes often stakes its own CPU (Telos, WAX) or buys a
+   `resources` plan (XPR). Not enough CPU fails the transaction; it is not a reason to retry in a loop.
+9. **Report what the chain says.** Show the contract's error as it is (`insufficient balance`, `overdrawn
+   balance`, `only a resting order takes a cloid`) and what it means; do not retry with other numbers on your
+   own.
 
 ## Deposit addresses are a payment processor
 
@@ -36,10 +90,10 @@ to keep and nothing to sweep; there is no fee but the forward's gas, taken from 
 network minimums and maximums (`least`, `max`), 20 new addresses an hour per client (ask Alcor to raise it for
 a server), a memo of 1–64 characters of `A-Z a-z 0-9 . _ - :`, no memo on a swapping address.
 
-## Rules
+## Rules for everything
 
 1. **Never move money yourself without the user's explicit yes**, for that amount, that address and that
-   network. Printing an address is safe. Sending to it is the user's decision.
+   network. Printing an address or dry-running a transaction is safe. Sending is the user's decision.
 2. **Show only the networks and tokens the API lists for that address.** Say plainly that sending on any
    other network (Arbitrum, Base, Tron…) may lose the money. Show NEAR only while `near.ready` is true.
 3. **Show `least` as the minimum** and read it again each time you show the address: it moves with gas.

@@ -156,12 +156,21 @@ export async function telosTable<T>(code: string, table: string, opts: { limit?:
   return ((await res.json()) as { rows: T[] }).rows;
 }
 
-/** The command line's arguments after the script, or a usage line and exit. */
+/** The command line's arguments after the script, flags (`--name`, `--name=value`) left out, or a usage line and exit. */
 export function args(usage: string, required: number): string[] {
-  const list = process.argv.slice(2);
+  const list = process.argv.slice(2).filter((a) => !a.startsWith('--'));
   if (list.length < required) {
     console.error(`usage: ${usage}`);
     process.exit(2);
   }
   return list;
+}
+
+/** A flag of the command line: `--send` is `true`, `--size=100` is `'100'`, an absent flag is `undefined`. */
+export function flag(name: string): string | true | undefined {
+  for (const a of process.argv.slice(2)) {
+    if (a === `--${name}`) return true;
+    if (a.startsWith(`--${name}=`)) return a.slice(name.length + 3);
+  }
+  return undefined;
 }

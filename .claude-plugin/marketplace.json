@@ -1,0 +1,17 @@
+{
+  "name": "alcor-examples",
+  "description": "Build on Alcor (Telos, WAX, XPR Network, Vaulta): runnable examples and the rules for AI agents",
+  "owner": {
+    "name": "Alcor Exchange",
+    "url": "https://github.com/alcorexchange"
+  },
+  "plugins": [
+    {
+      "name": "alcor",
+      "source": "./",
+      "description": "Swaps, the order book, trading bots, deposit addresses, accounts and sign-in on Alcor: a skill that points Claude at runnable examples and AGENTS.md",
+      "category": "development",
+      "tags": ["alcor", "antelope", "telos", "wax", "xpr", "vaulta", "dex", "trading"]
+    }
+  ]
+}
