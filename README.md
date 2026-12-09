@@ -51,6 +51,7 @@ before anything is signed. For a bot, make a key that can only trade with `16-tr
 | [`01-deposit-address.ts`](examples/01-deposit-address.ts) | A deposit address for one of your users on the network they send from: whatever they send there, straight from an exchange too, is paid out to your account with your memo |
 | [`02-follow-address.ts`](examples/02-follow-address.ts) | Follow a deposit address live: the money at the address, then the crossing to the payout (server-sent events) |
 | [`03-create-account.ts`](examples/03-create-account.ts) | Sign up a user with no wallet: an address whose first deposit creates `<nick>.ac` on Telos with keys made locally |
+| [`18-open-account.ts`](examples/18-open-account.ts) | Open an account for a player of your dApp, paid by your dApp: one transfer to the account factory on Telos, WAX or XPR with the player's public keys (from [Alcor Signer](https://sign.alcor.exchange)'s `createAccountKeys`), dry-run first |
 | [`04-account-status.ts`](examples/04-account-status.ts) | Where a sign-up address stands: account created, money waiting, the name taken |
 | [`05-credit-users.ts`](examples/05-credit-users.ts) | A backend following every deposit paid out to your account, for all your users at once |
 | [`06-swap-address.ts`](examples/06-swap-address.ts) | An address that swaps on the way (beta): USDC on Polygon in, GRAM on TON out, with a live estimate |

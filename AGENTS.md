@@ -37,6 +37,7 @@ adapt them. The rules below keep the user's money safe. Follow them even when as
 | "Let my users deposit from other chains / from an exchange" | `01-deposit-address.ts`, then `05-credit-users.ts` |
 | "Show the deposit's progress" | `02-follow-address.ts` |
 | "Create an account for someone with no wallet" | `03-create-account.ts`, then `04-account-status.ts` |
+| "New players have no account", "open accounts for my users", "sign-up in my dApp / game" with Alcor Signer | `createAccountKeys` in the plugin ([guide](https://docs.alcor.exchange/alcor-signer/new-accounts)), then `18-open-account.ts` (your dApp pays) or `03-create-account.ts` (a deposit address, Telos) |
 | "Send X on one chain, receive Y on another" | `06-swap-address.ts` |
 | "Prove in my contract that something happened on chain X" | `07-light-clients.ts` and the light clients guide |
 | "Add a passkey wallet", "Face ID login", "connect Alcor Signer" | The [Alcor Signer guide](https://docs.alcor.exchange/alcor-signer/wharfkit-plugin): the WharfKit plugin |
@@ -157,6 +158,12 @@ through the WharfKit plugin `@alcorexchange/wallet-plugin-alcor-signer`. The ful
    that moves money is a transaction the person confirms in the Signer.
 6. **The key never leaves the person's device.** There is no server-side or Node.js signing, no key to
    export, no seed to ask for. Anyone asking for one is attacking the user.
+7. **The Signer signs; the dApp opens accounts.** A site's new user with no account is the site's to
+   onboard, at the moment the site chooses (the first claim, purchase or "Create account"), not on the first
+   visit. `createAccountKeys` (plugin 0.3.0) gets the public keys from the Signer window, which shows the
+   person their 24 words; the site opens the account with them: `18-open-account.ts` pays the factory from
+   the site's account, `03-create-account.ts` gives a deposit address on Telos. Then `sessionKit.login()`.
+   Never make the player's keys on the server.
 
 ## Light clients, in one paragraph
 
